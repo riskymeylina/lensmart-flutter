@@ -10,7 +10,7 @@ class AuthProvider extends ChangeNotifier {
 
   Future<void> checkInitialState() async {
     await Future.delayed(const Duration(milliseconds: 500));
-    // Default: belum login, belum onboarding
+
     notifyListeners();
   }
 
@@ -21,7 +21,6 @@ class AuthProvider extends ChangeNotifier {
 
   Future<void> logout() async {
     _isLoggedIn = false;
-    // Onboarding tetap true agar tidak muncul lagi
     notifyListeners();
   }
 

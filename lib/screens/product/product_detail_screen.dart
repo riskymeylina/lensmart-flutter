@@ -1,9 +1,10 @@
 // lib/screens/product/product_detail_screen.dart
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:badges/badges.dart' as badges;
 import '../../providers/keranjang_provider.dart';
-import 'package:eyewear_shop/screens/profile/track_order_page.dart' hide ReviewsPage;
+import 'product_form_page.dart';
 
 class ProductDetailScreen extends StatefulWidget {
   final Map<String, dynamic> product;
@@ -19,58 +20,103 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
   int _quantity = 1;
   int _selectedColorIndex = 0;
 
+  // Thumbnail gambar (bisa diperluas nanti jika ada multiple images dari backend)
   late final List<String> _productImages;
 
   final List<Color> _colors = [
-    const Color(0xFFD4A574),
-    const Color(0xFF2196F3),
-    const Color(0xFF8B4513),
-    const Color(0xFF757575),
-    const Color(0xFF9C27B0),
-    const Color(0xFF4CAF50),
-    const Color(0xFF66BB6A),
+    const Color(0xFFD4A574), // beige
+    const Color(0xFF2196F3), // blue
+    const Color(0xFF8B4513), // brown
+    const Color(0xFF757575), // grey
+    const Color(0xFF4CAF50), // green
+    const Color(0xFF66BB6A), // light green
   ];
 
   @override
   void initState() {
     super.initState();
-    // Gunakan gambar yang dikirim lewat arguments jika tersedia,
-    // fallback ke aset yang sudah ada di proyek.
-    final argImage = widget.product['image'] as String?;
-    final fallback1 = 'assets/images/product1.png';
-    final fallback2 = 'assets/images/product5.png';
-    final fallback3 = 'assets/images/product9.png';
+    final String? mainImage = widget.product['image_url'] ?? widget.product['image'];
+
+    // Untuk sekarang pakai 3 thumbnail: gambar utama + 2 fallback
     _productImages = [
-      if (argImage != null && argImage.isNotEmpty) argImage else fallback1,
-      fallback2,
-      fallback3,
+      mainImage ?? 'https://via.placeholder.com/300', // Gambar utama dari backend
+      'https://via.placeholder.com/300?text=Image+2',
+      'https://via.placeholder.com/300?text=Image+3',
     ];
+  }
+
+  // Format harga aman dari String atau int
+  String formatPrice(dynamic price) {
+    if (price == null) return 'Rp 0';
+
+    num priceNum;
+    if (price is String) {
+      // Hapus koma, titik, atau karakter lain
+      String cleaned = price.replaceAll(RegExp(r'[.,\s]'), '');
+      priceNum = num.tryParse(cleaned) ?? 0;
+    } else if (price is num) {
+      priceNum = price;
+    } else {
+      priceNum = 0;
+    }
+
+    // Format dengan titik sebagai pemisah ribuan
+    String formatted = priceNum.toStringAsFixed(0);
+    RegExp reg = RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))');
+    return 'Rp ${formatted.replaceAllMapped(reg, (Match m) => '${m[1]}.')}';
   }
 
   @override
   Widget build(BuildContext context) {
+    final p = widget.product;
     final cartCount = context.watch<KeranjangProvider>().jumlah;
-    final originalPrice = widget.product['price'] as int;
-    final discountedPrice = (originalPrice * 0.87).round();
+
+    final String name = p['name'] ?? 'Produk Tanpa Nama';
+    final dynamic rawPrice = p['price'] ?? 0;
+    final num originalPriceNum = num.tryParse(rawPrice.toString().replaceAll(RegExp(r'[.,\s]'), '')) ?? 0;
+    final num discountedPriceNum = (originalPriceNum * 0.87).round(); // contoh diskon 13%
+    final String category = p['category'] ?? 'Uncategorized';
+    final String description = p['description'] ?? 'Tidak ada deskripsi tersedia.';
+
+    final bool canEdit = p['id'] != null;
 
     return Scaffold(
+      backgroundColor: Colors.white,
       appBar: AppBar(
+        backgroundColor: Colors.white,
+        elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back),
+          icon: const Icon(Icons.arrow_back, color: Colors.black),
           onPressed: () => Navigator.pop(context),
         ),
         title: const Text(
           'Product Details',
-          style: TextStyle(fontFamily: 'TomatoGrotesk', fontSize: 18, fontWeight: FontWeight.bold),
+          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
         ),
-        backgroundColor: Colors.white,
-        elevation: 0,
         centerTitle: true,
         actions: [
+          // Tombol Edit
+          if (canEdit)
+            IconButton(
+              icon: const Icon(Icons.edit, color: Colors.blue, size: 26),
+              tooltip: 'Edit Produk',
+              onPressed: () async {
+                final result = await Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => ProductFormPage(product: p),
+                  ),
+                );
+                if (result == true && mounted) {
+                  Navigator.pop(context, true); // Refresh list
+                }
+              },
+            ),
+          // Keranjang
           Padding(
             padding: const EdgeInsets.only(right: 8),
             child: badges.Badge(
-              position: badges.BadgePosition.topEnd(top: -8, end: -10),
+              position: badges.BadgePosition.topEnd(top: -8, end: -6),
               badgeContent: Text(
                 cartCount.toString(),
                 style: const TextStyle(color: Colors.white, fontSize: 10),
@@ -78,9 +124,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
               badgeStyle: const badges.BadgeStyle(badgeColor: Colors.red),
               child: IconButton(
                 icon: const Icon(Icons.shopping_cart_outlined, color: Colors.black),
-                onPressed: () {
-                  Navigator.pushNamed(context, '/cart');
-                },
+                onPressed: () => Navigator.pushNamed(context, '/cart'),
               ),
             ),
           ),
@@ -90,49 +134,54 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Main Image
+            // Gambar Utama
             Container(
-              height: 350,
+              height: 340,
               width: double.infinity,
-              color: const Color(0xFFF8F8F8),
-              padding: const EdgeInsets.symmetric(horizontal: 40, vertical: 30),
+              color: Colors.grey.shade50,
               alignment: Alignment.center,
-              child: Image.asset(
+              child: Image.network(
                 _productImages[_selectedImageIndex],
                 fit: BoxFit.contain,
-                width: double.infinity,
-                errorBuilder: (context, error, stackTrace) => const Icon(Icons.image_not_supported, size: 80),
+                errorBuilder: (_, __, ___) => const Icon(Icons.broken_image, size: 100, color: Colors.grey),
+                loadingBuilder: (context, child, loadingProgress) {
+                  if (loadingProgress == null) return child;
+                  return const Center(child: CircularProgressIndicator());
+                },
               ),
             ),
 
             const SizedBox(height: 12),
 
             // Thumbnails
-            Container(
-              height: 90,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
+            SizedBox(
+              height: 70,
               child: ListView.builder(
                 scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
                 itemCount: _productImages.length,
-                itemBuilder: (ctx, i) {
+                itemBuilder: (context, i) {
                   final isSelected = i == _selectedImageIndex;
                   return GestureDetector(
                     onTap: () => setState(() => _selectedImageIndex = i),
                     child: Container(
                       margin: const EdgeInsets.only(right: 12),
-                      width: 70,
-                      height: 70,
+                      width: 60,
+                      height: 60,
                       decoration: BoxDecoration(
-                        color: const Color(0xFFF8F8F8),
                         border: Border.all(
                           color: isSelected ? Colors.orange : Colors.grey.shade300,
-                          width: isSelected ? 2 : 1,
+                          width: isSelected ? 2.5 : 1,
                         ),
                         borderRadius: BorderRadius.circular(8),
                       ),
                       child: ClipRRect(
-                        borderRadius: BorderRadius.circular(8),
-                        child: Image.asset(_productImages[i], fit: BoxFit.cover),
+                        borderRadius: BorderRadius.circular(6),
+                        child: Image.network(
+                          _productImages[i],
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, __, ___) => Container(color: Colors.grey[200]),
+                        ),
                       ),
                     ),
                   );
@@ -141,148 +190,87 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
             ),
 
             Padding(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.all(24),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // Category and Rating
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        'Thivi Blouse',
-                        style: TextStyle(
-                          fontFamily: 'TomatoGrotesk',
-                          color: Colors.red.shade700,
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      Row(
-                        children: [
-                          const Icon(Icons.star, size: 16, color: Colors.amber),
-                          const SizedBox(width: 4),
-                          const Text(
-                            '4.5',
-                            style: TextStyle(fontFamily: 'TomatoGrotesk', fontSize: 14, fontWeight: FontWeight.w600),
-                          ),
-                          const SizedBox(width: 4),
-                          Text(
-                            '(470)',
-                            style: TextStyle(fontFamily: 'TomatoGrotesk', fontSize: 14, color: Colors.grey.shade600),
-                          ),
-                        ],
-                      ),
-                    ],
+                  // Category
+                  Text(
+                    category.toUpperCase(),
+                    style: TextStyle(
+                      color: Colors.orange.shade700,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 12,
+                      letterSpacing: 1.2,
+                    ),
                   ),
                   const SizedBox(height: 8),
 
-                  // Product Name
-                  Text(
-                    widget.product['name'] as String,
-                    style: const TextStyle(
-                      fontFamily: 'TomatoGrotesk',
-                      fontSize: 24,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.black,
-                      height: 1.2,
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-
-                  // Price & Quantity Row
+                  // Nama + Rating
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      // Price
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          Text(
-                            '\\$discountedPrice',
-                            style: const TextStyle(
-                              fontFamily: 'TomatoGrotesk',
-                              fontSize: 32,
-                              fontWeight: FontWeight.bold,
-                              color: Colors.red,
-                              height: 1,
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 4),
-                            child: Text(
-                              '\\$originalPrice',
-                              style: TextStyle(
-                                fontFamily: 'TomatoGrotesk',
-                                fontSize: 18,
-                                color: Colors.grey.shade500,
-                                decoration: TextDecoration.lineThrough,
-                              ),
-                            ),
-                          ),
-                        ],
+                      Expanded(
+                        child: Text(
+                          name,
+                          style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
+                        ),
                       ),
-
-                      // Quantity
                       Row(
-                        children: [
-                          _quantityButton(Icons.remove, () {
-                            setState(() => _quantity = _quantity > 1 ? _quantity - 1 : 1);
-                          }),
-                          Container(
-                            width: 50,
-                            height: 40,
-                            alignment: Alignment.center,
-                            decoration: BoxDecoration(
-                              border: Border.all(color: Colors.grey.shade300),
-                              color: Colors.white,
-                            ),
-                            child: Text(
-                              _quantity.toString(),
-                              style: const TextStyle(
-                                fontFamily: 'TomatoGrotesk',
-                                fontWeight: FontWeight.w600,
-                                fontSize: 16,
-                              ),
-                            ),
-                          ),
-                          _quantityButton(Icons.add, () {
-                            setState(() => _quantity++);
-                          }),
+                        children: const [
+                          Icon(Icons.star, color: Colors.amber, size: 20),
+                          SizedBox(width: 4),
+                          Text('4.5 (470)', style: TextStyle(fontSize: 15)),
                         ],
                       ),
                     ],
                   ),
-                  const SizedBox(height: 20),
+                  const SizedBox(height: 16),
 
-                  // Colors
-                  const Text(
-                    'Items Color:',
-                    style: TextStyle(
-                      fontFamily: 'TomatoGrotesk',
-                      fontWeight: FontWeight.w600,
-                      fontSize: 14,
-                    ),
+                  // Harga
+                  Row(
+                    children: [
+                      Text(
+                        formatPrice(discountedPriceNum),
+                        style: const TextStyle(
+                          fontSize: 28,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.redAccent,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Text(
+                        formatPrice(originalPriceNum),
+                        style: TextStyle(
+                          fontSize: 18,
+                          color: Colors.grey.shade500,
+                          decoration: TextDecoration.lineThrough,
+                        ),
+                      ),
+                    ],
                   ),
+                  const SizedBox(height: 30),
+
+                  // Warna
+                  const Text('Items Color:', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
                   const SizedBox(height: 12),
                   Row(
                     children: _colors.asMap().entries.map((e) {
-                      int i = e.key;
-                      Color color = e.value;
+                      final i = e.key;
+                      final color = e.value;
                       final isSelected = i == _selectedColorIndex;
                       return GestureDetector(
                         onTap: () => setState(() => _selectedColorIndex = i),
                         child: Container(
-                          margin: const EdgeInsets.only(right: 12),
-                          width: 36,
-                          height: 36,
+                          margin: const EdgeInsets.only(right: 16),
+                          width: 40,
+                          height: 40,
                           decoration: BoxDecoration(
                             color: color,
                             shape: BoxShape.circle,
                             border: Border.all(
-                              color: isSelected ? Colors.black : Colors.transparent,
-                              width: 2,
+                              color: isSelected ? Colors.orange : Colors.transparent,
+                              width: 3,
                             ),
                           ),
                           child: isSelected
@@ -292,22 +280,14 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                       );
                     }).toList(),
                   ),
-                  const SizedBox(height: 24),
+                  const SizedBox(height: 30),
 
-                  // Description
-                  const Text(
-                    'Description:',
-                    style: TextStyle(fontFamily: 'TomatoGrotesk', fontSize: 16, fontWeight: FontWeight.bold),
-                  ),
-                  const SizedBox(height: 8),
+                  // Deskripsi
+                  const Text('Description', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                  const SizedBox(height: 10),
                   Text(
-                    'There are many variations of passages of Lorem Ipsum available, but the majority have suffered alteration in some form, by injected humor.',
-                    style: TextStyle(
-                      fontFamily: 'TomatoGrotesk',
-                      fontSize: 14,
-                      color: Colors.grey.shade700,
-                      height: 1.5,
-                    ),
+                    description,
+                    style: TextStyle(color: Colors.grey.shade700, height: 1.6, fontSize: 15),
                   ),
                   const SizedBox(height: 100),
                 ],
@@ -316,45 +296,56 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
           ],
         ),
       ),
-      bottomSheet: Container(
-        padding: const EdgeInsets.all(16),
-        decoration: const BoxDecoration(color: Colors.white, boxShadow: [BoxShadow(color: Colors.black12, blurRadius: 8)]),
-        child: ElevatedButton(
-          onPressed: () {
-            context.read<KeranjangProvider>().tambah();
-            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Added to cart!')));
-            Navigator.pushNamed(context, '/cart');
-          },
-          style: ElevatedButton.styleFrom(
-            backgroundColor: const Color(0xFFFDD096),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
-            minimumSize: const Size.fromHeight(52),
-          ),
-          child: const Row(
-            mainAxisAlignment: MainAxisAlignment.center,
+
+      // Bottom Add to Cart
+      bottomNavigationBar: Container(
+        padding: const EdgeInsets.fromLTRB(24, 12, 24, 24),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.08), blurRadius: 10)],
+        ),
+        child: SafeArea(
+          child: Row(
             children: [
-              Icon(Icons.shopping_cart, color: Colors.black),
-              SizedBox(width: 8),
-              Text('Add To Cart', style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold)),
+              // Quantity
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                decoration: BoxDecoration(color: Colors.grey.shade100, borderRadius: BorderRadius.circular(20)),
+                child: Row(
+                  children: [
+                    IconButton(
+                      onPressed: _quantity > 1 ? () => setState(() => _quantity--) : null,
+                      icon: const Icon(Icons.remove),
+                    ),
+                    Text('$_quantity', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                    IconButton(onPressed: () => setState(() => _quantity++), icon: const Icon(Icons.add)),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 15),
+              Expanded(
+                child: ElevatedButton(
+                  onPressed: () {
+                    context.read<KeranjangProvider>().tambah();
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('Produk berhasil ditambahkan ke keranjang!')),
+                    );
+                  },
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFFFDD096),
+                    padding: const EdgeInsets.symmetric(vertical: 18),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(30)),
+                    elevation: 0,
+                  ),
+                  child: const Text(
+                    'Add To Cart',
+                    style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold, fontSize: 16),
+                  ),
+                ),
+              ),
             ],
           ),
         ),
-      ),
-    );
-  }
-
-  Widget _quantityButton(IconData icon, VoidCallback onTap) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        width: 40,
-        height: 40,
-        decoration: BoxDecoration(
-          color: const Color(0xFFF5F5F5),
-          border: Border.all(color: Colors.grey.shade300),
-          borderRadius: BorderRadius.circular(8),
-        ),
-        child: Icon(icon, size: 20, color: Colors.black87),
       ),
     );
   }

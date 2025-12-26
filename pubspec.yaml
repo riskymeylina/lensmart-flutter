@@ -9,12 +9,14 @@ environment:
   sdk: '>=3.0.0 <4.0.0'
 
 dependencies:
+  shared_preferences: ^2.2.2
   flutter:
     sdk: flutter
   cupertino_icons: ^1.0.2
   provider: ^6.1.1
   badges: ^3.1.2
   image_picker: ^1.1.1 
+  http: ^1.6.0
 
 dev_dependencies:
   flutter_test:

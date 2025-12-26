@@ -1,4 +1,7 @@
+// lib/screens/auth/register_screen.dart
 import 'package:flutter/material.dart';
+import 'dart:convert';
+import '../../services/auth_service.dart';
 
 class RegisterScreen extends StatefulWidget {
   const RegisterScreen({super.key});
@@ -8,12 +11,14 @@ class RegisterScreen extends StatefulWidget {
 }
 
 class _RegisterScreenState extends State<RegisterScreen> {
-  static const Color creamColor = Color(0xFFFDD096);
+  final AuthService _authService = AuthService();
 
   final _nameController = TextEditingController();
   final _emailController = TextEditingController();
   final _passController = TextEditingController();
-  bool _agree = false; // tetap ada untuk UI, tapi tidak digunakan
+
+  bool _isLoading = false;
+  static const Color creamColor = Color(0xFFFDD096);
 
   @override
   void dispose() {
@@ -21,6 +26,76 @@ class _RegisterScreenState extends State<RegisterScreen> {
     _emailController.dispose();
     _passController.dispose();
     super.dispose();
+  }
+
+  Future<void> _register() async {
+    if (_nameController.text.isEmpty ||
+        _emailController.text.isEmpty ||
+        _passController.text.isEmpty) {
+      _showSnackBar('Semua field wajib diisi');
+      return;
+    }
+
+    setState(() => _isLoading = true);
+
+    try {
+      final response = await _authService.registerUser(
+        _nameController.text.trim(),
+        _emailController.text.trim(),
+        _passController.text,
+      );
+
+      final data = jsonDecode(response.body);
+
+      // Sukses register (biasanya 200 atau 201)
+      if (response.statusCode == 200 || response.statusCode == 201) {
+        await _authService.saveSession(
+          data,
+          _nameController.text.trim(),
+          _emailController.text.trim(),
+        );
+
+        if (!mounted) return;
+        _showSnackBar('Registrasi Berhasil! Selamat datang');
+        Navigator.pushReplacementNamed(context, '/home');
+        return;
+      }
+
+      // Error dari server (misal validation Laravel 422)
+      String errorMessage = 'Gagal Registrasi';
+
+      if (data['message'] != null) {
+        errorMessage = data['message'];
+      }
+
+      // Jika ada error detail dari validation Laravel
+      if (data['errors'] is Map) {
+        final errors = data['errors'] as Map<String, dynamic>;
+        errorMessage = errors.values.first[0]; // Ambil error pertama
+      }
+
+      if (!mounted) return;
+      _showSnackBar(errorMessage);
+
+    } catch (e) {
+      if (!mounted) return;
+      _showSnackBar('Tidak dapat terhubung ke server. Periksa koneksi internet atau URL API');
+    } finally {
+      if (mounted) {
+        setState(() => _isLoading = false);
+      }
+    }
+  }
+
+  void _showSnackBar(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: message.contains('Berhasil') ? Colors.green : Colors.red,
+        duration: const Duration(seconds: 4),
+      ),
+    );
   }
 
   @override
@@ -34,211 +109,132 @@ class _RegisterScreenState extends State<RegisterScreen> {
           physics: const BouncingScrollPhysics(),
           child: Stack(
             children: [
-              // === BACKGROUND IMAGE ===
               SizedBox(
                 height: height * 0.35,
                 width: double.infinity,
                 child: Image.asset(
                   'assets/images/create.png',
                   fit: BoxFit.cover,
+                  errorBuilder: (_, __, ___) => Container(color: Colors.grey[200]),
                 ),
               ),
 
-              // === WHITE CARD (OVERLAP CURVE) ===
-              Container(
-                margin: EdgeInsets.only(top: height * 0.3),
-                width: double.infinity,
-                decoration: const BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.vertical(top: Radius.circular(25)),
-                ),
-                padding: const EdgeInsets.fromLTRB(24, 32, 24, 24),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'Create Your Account',
-                      style: TextStyle(
-                        fontSize: 26,
-                        fontWeight: FontWeight.bold,
-                        fontFamily: 'TomatoGrotesk',
-                        color: Colors.black87,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    const Text(
-                      'Welcome! Please fill in the details below',
-                      style: TextStyle(
-                        color: Colors.black54,
-                        fontSize: 15,
-                        fontFamily: 'TomatoGrotesk',
-                      ),
-                    ),
-                    const SizedBox(height: 28),
-
-                    // NAME FIELD
-                    _buildLabel('Full Name', isRequired: true),
-                    const SizedBox(height: 8),
-                    _buildTextField(_nameController, hint: ''),
-                    const SizedBox(height: 16),
-
-                    // EMAIL FIELD
-                    _buildLabel('Email', isRequired: true),
-                    const SizedBox(height: 8),
-                    _buildTextField(
-                      _emailController,
-                      hint: '',
-                      keyboardType: TextInputType.emailAddress,
-                    ),
-                    const SizedBox(height: 16),
-
-                    // PASSWORD FIELD
-                    _buildLabel('Password', isRequired: true),
-                    const SizedBox(height: 8),
-                    _buildTextField(_passController,
-                        hint: '', isPassword: true),
-                    const SizedBox(height: 16),
-
-                    // AGREEMENT CHECKBOX (UI only, tidak berpengaruh)
-                    Row(
-                      children: [
-                        Checkbox(
-                          value: _agree,
-                          onChanged: (v) => setState(() => _agree = v ?? false),
-                          activeColor: creamColor,
-                        ),
-                        const Expanded(
-                          child: Text(
-                            'I agree to all Terms, Privacy and Fees',
-                            style: TextStyle(
-                              fontFamily: 'TomatoGrotesk',
-                              color: Colors.black87,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 20),
-
-                    // SIGN UP BUTTON (SEKARANG SELALU AKTIF)
-                    SizedBox(
-                      width: double.infinity,
-                      height: 56,
-                      child: ElevatedButton(
-                        onPressed: () {
-                          // Langsung ke halaman login, tanpa validasi
-                          Navigator.pushReplacementNamed(context, '/login');
-                        },
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: creamColor,
-                          elevation: 0,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(30),
-                          ),
-                        ),
-                        child: const Text(
-                          'Sign Up',
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w600,
-                            color: Colors.black,
-                            fontFamily: 'TomatoGrotesk',
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 24),
-
-                    // OR CONTINUE WITH
-                    Row(
-                      children: [
-                        Expanded(child: Divider(color: Colors.grey.shade800)),
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 12),
-                          child: Text(
-                            'Or Continue With',
-                            style: TextStyle(
-                              color: Colors.grey.shade800,
-                              fontSize: 14,
-                              fontFamily: 'TomatoGrotesk',
-                            ),
-                          ),
-                        ),
-                        Expanded(child: Divider(color: Colors.grey.shade800)),
-                      ],
-                    ),
-                    const SizedBox(height: 20),
-
-                    // SOCIAL BUTTONS
-                    Column(
-                      children: [
-                        _socialButton(
-                          icon: Image.asset(
-                            'assets/images/google.png',
-                            height: 20,
-                            width: 20,
-                            errorBuilder: (_, __, ___) =>
-                                const Icon(Icons.g_mobiledata, size: 20),
-                          ),
-                          text: 'Sign Up With Google',
-                        ),
-                        const SizedBox(height: 12),
-                        _socialButton(
-                          icon: const Icon(Icons.apple,
-                              color: Colors.black, size: 26),
-                          text: 'Sign Up With Apple',
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 24),
-
-                    // ALREADY HAVE ACCOUNT
-                    Center(
-                      child: TextButton(
-                        onPressed: () => Navigator.pushNamed(context, '/login'),
-                        child: RichText(
-                          text: TextSpan(
-                            style: const TextStyle(
-                              color: Colors.black87,
-                              fontSize: 15,
-                              fontFamily: 'TomatoGrotesk',
-                            ),
-                            children: [
-                              const TextSpan(text: 'Already have an account? '),
-                              TextSpan(
-                                text: 'Sign In',
-                                style: TextStyle(
-                                  color: creamColor,
-                                  fontWeight: FontWeight.w600,
-                                  decoration: TextDecoration.underline,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-
-                    SizedBox(height: MediaQuery.of(context).padding.bottom + 4),
-                  ],
-                ),
-              ),
-
-              // BACK BUTTON
               Positioned(
-                top: 10,
-                left: 10,
-                child: Container(
-                  decoration: BoxDecoration(
-                    color: Colors.black.withOpacity(0.3),
-                    shape: BoxShape.circle,
-                  ),
+                top: 20,
+                left: 16,
+                child: CircleAvatar(
+                  backgroundColor: Colors.white.withOpacity(0.9),
                   child: IconButton(
-                    icon: const Icon(Icons.arrow_back,
-                        color: Colors.white, size: 20),
+                    icon: const Icon(Icons.arrow_back, color: Colors.black),
                     onPressed: () => Navigator.pop(context),
                   ),
                 ),
+              ),
+
+              Column(
+                children: [
+                  SizedBox(height: height * 0.30),
+                  ClipRRect(
+                    borderRadius: const BorderRadius.vertical(top: Radius.circular(40)),
+                    child: Container(
+                      width: double.infinity,
+                      color: Colors.white,
+                      padding: const EdgeInsets.fromLTRB(24, 40, 24, 24),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Create Your Account',
+                            style: TextStyle(
+                              fontSize: 26,
+                              fontWeight: FontWeight.bold,
+                              fontFamily: 'TomatoGrotesk',
+                              color: Colors.black87,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          const Text(
+                            "Welcome! Please fill in the details below",
+                            style: TextStyle(
+                              color: Colors.black54,
+                              fontSize: 15,
+                              fontFamily: 'TomatoGrotesk',
+                            ),
+                          ),
+                          const SizedBox(height: 32),
+
+                          _buildLabel('Full Name', isRequired: true),
+                          const SizedBox(height: 10),
+                          _buildTextField(_nameController, hint: ''),
+                          const SizedBox(height: 20),
+
+                          _buildLabel('Email Address', isRequired: true),
+                          const SizedBox(height: 10),
+                          _buildTextField(_emailController, hint: '', keyboardType: TextInputType.emailAddress),
+                          const SizedBox(height: 20),
+
+                          _buildLabel('Password', isRequired: true),
+                          const SizedBox(height: 10),
+                          _buildTextField(_passController, hint: '', isPassword: true),
+                          const SizedBox(height: 40),
+
+                          SizedBox(
+                            width: double.infinity,
+                            height: 56,
+                            child: ElevatedButton(
+                              onPressed: _isLoading ? null : _register,
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: creamColor,
+                                elevation: 0,
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(30)),
+                              ),
+                              child: _isLoading
+                                  ? const SizedBox(
+                                      height: 20,
+                                      width: 20,
+                                      child: CircularProgressIndicator(color: Colors.black, strokeWidth: 2),
+                                    )
+                                  : const Text(
+                                      'Sign Up',
+                                      style: TextStyle(
+                                        fontSize: 16,
+                                        fontWeight: FontWeight.bold,
+                                        color: Colors.black,
+                                        fontFamily: 'TomatoGrotesk',
+                                      ),
+                                    ),
+                            ),
+                          ),
+                          const SizedBox(height: 30),
+
+                          Center(
+                            child: TextButton(
+                              onPressed: () => Navigator.pushNamed(context, '/login'),
+                              child: RichText(
+                                text: const TextSpan(
+                                  style: TextStyle(color: Colors.black87, fontSize: 15, fontFamily: 'TomatoGrotesk'),
+                                  children: [
+                                    TextSpan(text: 'Already have an account? '),
+                                    TextSpan(
+                                      text: 'Sign In',
+                                      style: TextStyle(
+                                        color: creamColor,
+                                        fontWeight: FontWeight.bold,
+                                        decoration: TextDecoration.underline,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+
+                          SizedBox(height: MediaQuery.of(context).padding.bottom + 20),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
@@ -247,34 +243,19 @@ class _RegisterScreenState extends State<RegisterScreen> {
     );
   }
 
-  // === REUSABLE LABEL ===
   Widget _buildLabel(String text, {bool isRequired = false}) {
     return RichText(
       text: TextSpan(
-        style: const TextStyle(
-          fontFamily: 'TomatoGrotesk',
-          fontSize: 14,
-          color: Colors.black87,
-        ),
+        style: const TextStyle(fontFamily: 'TomatoGrotesk', fontSize: 14, color: Colors.black87),
         children: [
           TextSpan(text: text),
-          if (isRequired)
-            const TextSpan(
-              text: ' *',
-              style: TextStyle(color: Colors.red),
-            ),
+          if (isRequired) const TextSpan(text: ' *', style: TextStyle(color: Colors.red)),
         ],
       ),
     );
   }
 
-  // === REUSABLE TEXTFIELD ===
-  Widget _buildTextField(
-    TextEditingController controller, {
-    required String hint,
-    bool isPassword = false,
-    TextInputType keyboardType = TextInputType.text,
-  }) {
+  Widget _buildTextField(TextEditingController controller, {required String hint, bool isPassword = false, TextInputType keyboardType = TextInputType.text}) {
     return TextField(
       controller: controller,
       obscureText: isPassword,
@@ -282,57 +263,13 @@ class _RegisterScreenState extends State<RegisterScreen> {
       style: const TextStyle(fontFamily: 'TomatoGrotesk'),
       decoration: InputDecoration(
         hintText: hint,
-        hintStyle: TextStyle(color: Colors.grey.shade400, fontFamily: 'TomatoGrotesk'),
+        hintStyle: TextStyle(color: Colors.grey[400], fontFamily: 'TomatoGrotesk'),
         filled: true,
         fillColor: Colors.grey.shade50,
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(16),
-          borderSide: BorderSide.none,
-        ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(16),
-          borderSide: BorderSide(color: Colors.grey.shade300),
-        ),
-        focusedBorder: const OutlineInputBorder(
-          borderRadius: BorderRadius.all(Radius.circular(16)),
-          borderSide: BorderSide(color: creamColor, width: 1.5),
-        ),
-        contentPadding:
-            const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
-      ),
-    );
-  }
-
-  // === REUSABLE SOCIAL BUTTON ===
-  Widget _socialButton({
-    required Widget icon,
-    required String text,
-  }) {
-    return Container(
-      width: double.infinity,
-      height: 56,
-      decoration: BoxDecoration(
-        color: Colors.white,
-        border: Border.all(color: Colors.grey.shade300),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Center(
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            icon,
-            const SizedBox(width: 12),
-            Text(
-              text,
-              style: const TextStyle(
-                fontFamily: 'TomatoGrotesk',
-                fontSize: 15,
-                fontWeight: FontWeight.w500,
-                color: Colors.black87,
-              ),
-            ),
-          ],
-        ),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(30), borderSide: BorderSide.none),
+        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(30), borderSide: BorderSide(color: Colors.grey.shade300)),
+        focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(30), borderSide: const BorderSide(color: creamColor, width: 2)),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
       ),
     );
   }
